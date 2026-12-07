@@ -1,0 +1,32 @@
+name: Repost pending plan
+
+# Posts a pending plan to Slack again, with the Approve / Reject buttons.
+# Read-only: it changes nothing in the database, so nothing is committed.
+on:
+  workflow_dispatch:
+    inputs:
+      approval_id:
+        description: "Approval id of a pending plan (a number)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  repost:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Repost with buttons
+        env:
+          APPROVAL_ID: ${{ inputs.approval_id }}
+          ONBOARDING_SLACK_WEBHOOK: ${{ secrets.ONBOARDING_SLACK_WEBHOOK }}
+        run: |
+          if ! [[ "$APPROVAL_ID" =~ ^[0-9]+$ ]]; then echo "approval id must be a number"; exit 1; fi
+          python -m onboarding_agent repost "$APPROVAL_ID" --db data/demo/onboarding_demo.db

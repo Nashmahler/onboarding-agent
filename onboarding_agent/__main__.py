@@ -75,7 +75,7 @@ def run_onboarding(folder: Path, db_path: str) -> int:
 
 
 def run_approval_command(args: argparse.Namespace) -> int:
-    """draft / approve / reject / send / overdue. Refusals print an error and exit 1."""
+    """draft / approve / reject / send / repost. Refusals print an error and exit 1."""
     conn = connect(args.db)
     init_db(conn)
     try:
@@ -92,6 +92,15 @@ def run_approval_command(args: argparse.Namespace) -> int:
         elif args.command == "reject":
             reject(conn, args.id, args.by, args.reason)
             print(f"approval {args.id} rejected by {args.by}")
+        elif args.command == "repost":
+            # Post a pending plan to Slack again, with the Approve / Reject buttons. Changes nothing.
+            row = get_approval(conn, args.id)
+            if row["status"] != "pending":
+                raise ApprovalError(f"approval {args.id} is {row['status']}; only a pending plan can be reposted")
+            employee = conn.execute("SELECT * FROM employees WHERE id = ?", (row["employee_id"],)).fetchone()
+            slack.post(slack.pending_message(args.id, employee, row["draft"]),
+                       blocks=slack.pending_blocks(args.id, employee, row["draft"]))
+            print(f"approval {args.id} reposted with buttons; still pending")
         else:  # send
             send_approved(conn, args.id, slack.slack_sender)
             print(f"approval {args.id} sent")
@@ -160,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
     approve_cmd.add_argument("--send", action="store_true", help="also send it to Slack right after approving")
     send = commands.add_parser("send", help="send an approved draft to Slack (or the console if no webhook)")
     send.add_argument("id", type=int)
+    repost = commands.add_parser("repost", help="post a pending plan to Slack again, with Approve / Reject buttons")
+    repost.add_argument("id", type=int)
     run = commands.add_parser("run", help="load events, then draft a plan for each hire (the Run onboarding button)")
     run.add_argument("folder", type=Path)
     report = commands.add_parser("overdue", help="report open tasks past their due date, grouped by owner")
@@ -174,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     page = commands.add_parser("dashboard", help="write the static dashboard page from the database")
     page.add_argument("--out", default="docs/index.html", help="where to write it (default: docs/index.html)")
     page.add_argument("--today", help="pretend today is this YYYY-MM-DD")
-    for cmd in (load, draft, approve_cmd, reject_cmd, send, run, report, complete, metrics_cmd, page):
+    for cmd in (load, draft, approve_cmd, reject_cmd, send, repost, run, report, complete, metrics_cmd, page):
         cmd.add_argument("--db", default="onboarding.db", help="SQLite file (default: onboarding.db)")
     args = parser.parse_args(argv)
 

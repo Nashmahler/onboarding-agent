@@ -30,14 +30,18 @@ def escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def post(text: str, *, stream=None) -> bool:
-    """Send one message. Return True if it went to Slack, False if it was printed instead."""
+def post(text: str, *, blocks: list | None = None, stream=None) -> bool:
+    """Send one message. Return True if it went to Slack, False if it was printed instead.
+
+    `blocks` (optional) is Slack's rich layout, used for the Approve / Reject buttons.
+    `text` is always sent too: Slack shows it in notifications and wherever blocks can't render."""
     url = os.environ.get(WEBHOOK_VAR, "").strip()
     if not url:
         print(f"[console, no {WEBHOOK_VAR}]\n{text}", file=stream or sys.stdout)
         return False
     try:
-        response = requests.post(url, json={"text": text}, timeout=TIMEOUT_SECONDS)
+        body = {"text": text} | ({"blocks": blocks} if blocks else {})
+        response = requests.post(url, json=body, timeout=TIMEOUT_SECONDS)
     except requests.RequestException as exc:
         # Only the exception's class name: its text can include the URL.
         raise SlackError(f"Slack post failed ({type(exc).__name__})") from None
@@ -71,10 +75,41 @@ def pending_message(approval_id: int, employee: sqlite3.Row, draft: str) -> str:
         f":hourglass_flowing_sand: *Plan pending approval #{approval_id}* for "
         f"{escape(employee['name'])} ({escape(employee['title'])}), manager {escape(employee['manager_name'])}.\n"
         f"Nothing has been sent to the new hire. The checklist at the bottom is a preview: when the plan "
-        f"is sent, its dates are re-read from the database, so the welcome always shows current dates. To release it, run the *Approve* workflow "
-        f"with approval id *{approval_id}* and your name; to turn it down, run *Reject* with a reason.\n"
+        f"is sent, its dates are re-read from the database, so the welcome always shows current dates. Use the *Approve* or "
+        f"*Reject* button below (or, as a backup, the Approve / Reject workflows in GitHub with approval id *{approval_id}*).\n"
         f"--- DRAFT ---\n{escape(draft)}"
     )
+
+
+APPROVE_ACTION = "approve_plan"
+REJECT_ACTION = "reject_plan"
+SECTION_LIMIT = 2900  # Slack allows 3,000 characters per text section; leave room
+
+
+def pending_blocks(approval_id: int, employee: sqlite3.Row, draft: str) -> list:
+    """The pending message as Slack blocks, ending in Approve and Reject buttons.
+
+    A click goes to the small Vercel function in slack_approvals/, which checks Slack's
+    signature and the approver list, then runs the same Approve / Reject workflow as the
+    GitHub buttons. The approval gate itself (approvals.py and the database trigger) is unchanged."""
+    text = pending_message(approval_id, employee, draft)
+    chunks = [text[i:i + SECTION_LIMIT] for i in range(0, len(text), SECTION_LIMIT)]
+    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": chunk}} for chunk in chunks]
+    blocks.append({
+        "type": "actions",
+        "block_id": f"approval_{approval_id}",
+        "elements": [
+            {"type": "button", "action_id": APPROVE_ACTION, "value": str(approval_id), "style": "primary",
+             "text": {"type": "plain_text", "text": "Approve and send"},
+             "confirm": {"title": {"type": "plain_text", "text": "Send this plan?"},
+                         "text": {"type": "mrkdwn", "text": f"This sends plan #{approval_id} to {escape(employee['name'])}."},
+                         "confirm": {"type": "plain_text", "text": "Approve and send"},
+                         "deny": {"type": "plain_text", "text": "Cancel"}}},
+            {"type": "button", "action_id": REJECT_ACTION, "value": str(approval_id), "style": "danger",
+             "text": {"type": "plain_text", "text": "Reject"}},
+        ],
+    })
+    return blocks
 
 
 def rejected_message(approval_id: int, by: str, reason: str) -> str:

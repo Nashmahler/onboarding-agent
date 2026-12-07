@@ -86,7 +86,8 @@ def _announce_pending(conn: sqlite3.Connection, approval_id: int, employee: sqli
     """Post "pending approval" with the approval id. A Slack problem is logged (and alerted),
     but never loses the draft: it is already saved."""
     try:
-        slack.post(slack.pending_message(approval_id, employee, draft))
+        slack.post(slack.pending_message(approval_id, employee, draft),
+                   blocks=slack.pending_blocks(approval_id, employee, draft))
     except slack.SlackError as exc:
         log_run(conn, f"notify pending approval {approval_id}", "failed", str(exc))
 

@@ -321,3 +321,32 @@ def test_without_a_webhook_a_console_print_does_not_count_as_alerted(tmp_path, c
     process_event(conn, BAD)
     assert bad_rows(conn)[0]["alerted"] == 0
     assert "Step failed" in capsys.readouterr().err
+
+
+def test_pending_message_carries_approve_and_reject_buttons(slack_on, monkeypatch):
+    sent = []
+    monkeypatch.setattr(slack.requests, "post",
+                        lambda url, json=None, timeout=None: sent.append(json) or SimpleNamespace(ok=True, status_code=200))
+    employee = {"name": "Maya Chen", "title": "Engineer", "manager_name": "Eli Moss"}
+    blocks = slack.pending_blocks(7, employee, "x" * 7000)
+    slack.post(slack.pending_message(7, employee, "x" * 7000), blocks=blocks)
+    actions = sent[0]["blocks"][-1]
+    assert actions["type"] == "actions"
+    assert [(b["action_id"], b["value"]) for b in actions["elements"]] == [("approve_plan", "7"), ("reject_plan", "7")]
+    assert all(len(b["text"]["text"]) <= 3000 for b in sent[0]["blocks"][:-1])  # Slack's per-section limit
+    assert sent[0]["text"].startswith(":hourglass")  # plain text still sent for notifications
+
+
+def test_repost_puts_buttons_on_a_pending_plan_and_changes_nothing(tmp_path, monkeypatch, capsys):
+    db = str(tmp_path / "t.db")
+    assert main(["run", str(SAMPLES), "--db", db]) in (0, 1)
+    monkeypatch.setenv(slack.WEBHOOK_VAR, FAKE_URL)
+    sent = []
+    monkeypatch.setattr(slack.requests, "post",
+                        lambda url, json=None, timeout=None: sent.append(json) or SimpleNamespace(ok=True, status_code=200))
+    assert main(["repost", "1", "--db", db]) == 0
+    assert sent[0]["blocks"][-1]["elements"][0]["value"] == "1"
+    conn = connect(db)
+    assert conn.execute("SELECT status FROM approvals WHERE id = 1").fetchone()[0] == "pending"
+    approve(conn, 1, "Eli")
+    assert main(["repost", "1", "--db", db]) == 1  # only pending plans

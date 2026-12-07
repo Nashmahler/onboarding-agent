@@ -16,7 +16,7 @@ Nothing reaches the new hire until a person approves. A rejected draft is saved 
 
 | Rule | Where it is enforced |
 |---|---|
-| **A person approves anything sent to a person.** | `send_approved` flips `approved -> sent` in one SQL statement that only matches an approved row. A database trigger refuses any other route to `sent`, even a hand edit with the `sqlite3` tool. |
+| **A person approves anything sent to a person.** | Slack buttons only start the approval workflow after checking Slack's signature and the approver list. `send_approved` flips `approved -> sent` in one SQL statement that only matches an approved row. A database trigger refuses any other route to `sent`, even a hand edit with the `sqlite3` tool. |
 | **Dates, counts and "overdue" come from code, never the model.** | Due dates are computed in Python (weekends and the company holidays in [data/holidays.yaml](data/holidays.yaml) are skipped); overdue, day-one and per-owner counts are SQL in [queries/](queries/). The model only writes the plan text. |
 | **Every run is logged.** | `log_run` writes a `runs_log` row for each step before anything else happens. |
 | **A failed step alerts someone.** | `log_run` raises the Slack alert for every `failed` row, so no failure can be logged without one. If the alert can't be delivered, a failed `slack alert` row is written. A given bad event file alerts only the first time; later failures are logged as `already alerted` and post nothing. |
@@ -50,6 +50,18 @@ python -m onboarding_agent complete cand_1001 --task "Add to payroll" --by "Pat"
 python -m onboarding_agent metrics                                                 # days to day-one done, overdue by owner
 python -m onboarding_agent dashboard --out docs/index.html
 ```
+
+## Approve from Slack
+
+The "plan pending approval" message in Slack has **Approve and send** and **Reject** buttons. A click goes to a small function on Vercel ([slack_approvals/](slack_approvals/README.md)), which:
+
+1. checks the request really came from Slack
+2. checks the clicker is on the approver list
+3. starts the same Approve or Reject workflow as the GitHub buttons
+
+The approver is recorded from their Slack identity, not a typed name. The GitHub buttons stay as a backup.
+
+Why GitHub buttons came first: a Slack button needs a public address that Slack can call, and GitHub Actions can't receive one. The first version needed no server, and every approval left a record in the repo's history. The People team works in Slack, though, so approvals moved there.
 
 ## Slack
 
