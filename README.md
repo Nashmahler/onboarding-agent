@@ -102,7 +102,7 @@ Every button then rebuilds `docs/index.html` and commits it together with the da
 - **Holidays are a hand-kept list.** `data/holidays.yaml` has only the Juniper Labs closures (Dec 24-25, Dec 31-Jan 1 for now); add a line for any other day. A task due on a holiday moves to the previous working day, which can be earlier than the nominal date.
 - **Changed start dates are ignored.** If an offer-accepted event is replayed with a different start date, the existing employee and task due dates are kept (the inserts use `ON CONFLICT DO NOTHING`). It needs its own handling: update the employee and recompute due dates for tasks not yet done.
 - **Retrying a failed send is manual.** If an approved plan fails to send (for example Slack is down), it goes back to `approved`; someone has to run `python -m onboarding_agent send <id>` against the pulled database.
-- **The approver name is typed.** Whoever clicks Approve, Reject or Complete types their own name, so the real control is who has write access to the repo.
+- **The approver name is typed in the GitHub buttons.** Approving from Slack records the clicker's Slack identity and checks an approver list. The GitHub backup buttons (and Complete task) still take a typed name, so there the real control is who has write access to the repo.
 - **Task completion is by exact name.** A typo is refused (and the valid names are listed), but there is no picker.
 
 ## What broke and how I fixed it
