@@ -1,0 +1,24 @@
+{
+  "event": "offer.accepted",
+  "sent_at": "2026-12-09T17:30:00Z",
+  "data": {
+    "candidate": {
+      "id": "cand_1006",
+      "name": "Jordan Lee",
+      "email": "jordan.lee@juniperlabs.example"
+    },
+    "job": {
+      "title": "Solutions Engineer",
+      "department": "Engineering",
+      "location": "Remote (US)"
+    },
+    "hiring_manager": {
+      "name": "Eli Moss",
+      "email": "eli.moss@juniperlabs.example"
+    },
+    "offer": {
+      "accepted_at": "2026-12-09",
+      "start_date": "2027-01-04"
+    }
+  }
+}
