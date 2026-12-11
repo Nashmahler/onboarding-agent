@@ -18,17 +18,17 @@ def test_load_runs_every_event_and_reports_the_failure(tmp_path, capsys):
     assert code == 1  # cand_1005 failed
     assert "cand_1005_missing_start_date.json" in out.out and "failed" in out.out
     assert "1 event(s) failed" in out.err
-    assert query(db, "SELECT COUNT(*) FROM employees")[0][0] == 4
-    assert query(db, "SELECT COUNT(*) FROM onboarding_tasks")[0][0] == 39
+    assert query(db, "SELECT COUNT(*) FROM employees")[0][0] == 5  # cand_1005 fails; 1001-1004 and 1006 load
+    assert query(db, "SELECT COUNT(*) FROM onboarding_tasks")[0][0] == 49  # Jordan Lee (cand_1006) adds 10
 
 
 def test_running_load_twice_adds_nothing(tmp_path):
     db = tmp_path / "test.db"
     main(["load", str(SAMPLES), "--db", str(db)])
     main(["load", str(SAMPLES), "--db", str(db)])
-    assert query(db, "SELECT COUNT(*) FROM employees")[0][0] == 4
-    assert query(db, "SELECT COUNT(*) FROM onboarding_tasks")[0][0] == 39
-    assert query(db, "SELECT COUNT(*) FROM runs_log")[0][0] == 10  # every run is logged
+    assert query(db, "SELECT COUNT(*) FROM employees")[0][0] == 5
+    assert query(db, "SELECT COUNT(*) FROM onboarding_tasks")[0][0] == 49
+    assert query(db, "SELECT COUNT(*) FROM runs_log")[0][0] == 12  # every run is logged
 
 
 def test_clean_folder_exits_zero(tmp_path):

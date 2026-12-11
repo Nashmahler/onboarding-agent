@@ -155,13 +155,13 @@ def test_run_command_passes_when_every_failure_was_alerted(tmp_path, slack_on):
     db = tmp_path / "t.db"
     assert main(["run", str(SAMPLES), "--db", str(db)]) == 0  # cand_1005 fails on purpose
     pending = [m for m in slack_on.sent if "pending approval" in m]
-    assert len(pending) == 4
+    assert len(pending) == 5
     assert sum("Step failed" in m and "cand_1005" in m for m in slack_on.sent) == 1
     # Running it again drafts nothing new (no new Claude calls, no new pending messages).
     before = len(slack_on.sent)
     assert main(["run", str(SAMPLES), "--db", str(db)]) == 0
     assert not [m for m in slack_on.sent[before:] if "pending approval" in m]
-    assert connect(str(db)).execute("SELECT COUNT(*) FROM approvals").fetchone()[0] == 4
+    assert connect(str(db)).execute("SELECT COUNT(*) FROM approvals").fetchone()[0] == 5
 
 
 def test_run_command_fails_when_an_alert_cannot_be_delivered(tmp_path, monkeypatch):

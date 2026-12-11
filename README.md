@@ -21,6 +21,7 @@ Nothing reaches the new hire until a person approves. A rejected draft is saved 
 | **Every run is logged.** | `log_run` writes a `runs_log` row for each step before anything else happens. |
 | **A failed step alerts someone.** | `log_run` raises the Slack alert for every `failed` row, so no failure can be logged without one. If the alert can't be delivered, a failed `slack alert` row is written. A given bad event file alerts only the first time; later failures are logged as `already alerted` and post nothing. |
 | **At most 3 Claude calls per new hire.** | Each call reserves a `runs_log` row in one SQL statement that inserts only while fewer than 3 exist. A 4th is refused before any request is made. |
+| **No account without an approved plan.** | `okta.stage` claims a row in `okta_accounts` before any Okta call, and a database trigger refuses that row unless the hire's plan is `sent`. Okta accounts are created with `activate=false` and every lifecycle call passes `sendEmail=false`, so Okta never emails anyone. |
 | **No secrets in the repo.** | Keys live in a local `.env` or GitHub Actions secrets. The Slack URL is never printed or logged. Tests can't reach Slack or Claude (a global fixture makes any HTTP request raise). |
 
 ## How to run
@@ -63,6 +64,18 @@ The approver is recorded from their Slack identity, not a typed name. The GitHub
 
 Why GitHub buttons came first: a Slack button needs a public address that Slack can call, and GitHub Actions can't receive one. The first version needed no server, and every approval left a record in the repo's history. The People team works in Slack, though, so approvals moved there.
 
+## Okta (joiner and leaver)
+
+The agent manages each hire's Okta account through three states:
+
+1. **Approved → staged.** When a manager approves the plan (in Slack or with the Approve button), the hire's Okta user is created as *staged*: it exists, but can't sign in, and nobody is emailed.
+2. **Start date → active.** The daily **Okta sync** activates every staged account whose start date has arrived. The date check is code (`start_date <= today`), never the model.
+3. **Offboard → deactivated.** The **Offboard** button deactivates a leaver's account and records who did it.
+
+Safety: before creating a user, the agent looks them up in Okta by email, so running twice never makes a duplicate. It only activates or deactivates users it created (the ones in `okta_accounts`), never anyone else in the org. If Okta fails, the approval still stands: the failure is logged, alerted once in Slack, and retried by the next sync. Without `OKTA_ORG_URL` and `OKTA_API_TOKEN`, every Okta step is skipped and logged. The token is never logged; tests use a fake Okta.
+
+`okta_accounts` is the audit trail: the Okta user id, its state, and when (and by whom) each change happened.
+
 ## Slack
 
 Set `ONBOARDING_SLACK_WEBHOOK` (an incoming-webhook URL) in your shell or a local `.env`; never commit it. Without it, every message prints to the console instead, so nothing here needs Slack to run.
@@ -90,6 +103,8 @@ Add two repo secrets (Settings > Secrets and variables > Actions): `ONBOARDING_A
 3. **Reject**: inputs are the approval id, your name and a reason. It rejects a pending draft, saves the reason, and posts it to Slack. The next **Run onboarding** drafts a fresh plan for that hire (still within the 3-call cap).
 4. **Overdue report**: posts the report to Slack.
 5. **Complete task**: inputs are the candidate id, the exact task name and your name. It sets the completed date in code, logs it and posts a short note to Slack.
+6. **Okta sync** (also daily): stages Okta accounts for approved hires and activates the ones whose start date has arrived. Needs the `OKTA_ORG_URL` and `OKTA_API_TOKEN` secrets.
+7. **Offboard**: inputs are the candidate id and your name. It deactivates that hire's Okta account.
 
 Every button then rebuilds `docs/index.html` and commits it together with the database.
 
@@ -98,6 +113,9 @@ Every button then rebuilds `docs/index.html` and commits it together with the da
 **Publishing the dashboard:** Settings > Pages > Build and deployment > Source: *Deploy from a branch* > Branch: `main`, folder `/docs` > Save.
 
 ## Known gaps
+
+- **Okta accounts get no groups or apps yet.** Staging creates the user only; assigning department groups (and so apps) is the next step. Activation also doesn't set a password, so Okta shows the user as *Provisioned* until they set one.
+- **Offboarding is a button, not an event.** Nothing listens for a termination event yet; someone presses Offboard.
 
 - **Holidays are a hand-kept list.** `data/holidays.yaml` has only the Juniper Labs closures (Dec 24-25, Dec 31-Jan 1 for now); add a line for any other day. A task due on a holiday moves to the previous working day, which can be earlier than the nominal date.
 - **Changed start dates are ignored.** If an offer-accepted event is replayed with a different start date, the existing employee and task due dates are kept (the inserts use `ON CONFLICT DO NOTHING`). It needs its own handling: update the employee and recompute due dates for tasks not yet done.

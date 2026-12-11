@@ -59,3 +59,26 @@ WHEN NEW.status = 'sent'
 BEGIN
   SELECT RAISE(ABORT, 'a new draft cannot start as sent');
 END;
+
+-- One Okta account per hire, created only by this agent. The audit trail for joiner and leaver steps.
+-- status: 'staging' (row claimed, Okta call in progress), 'staged' (exists, can't sign in),
+-- 'active' (start date reached), 'deactivated' (offboarded).
+CREATE TABLE IF NOT EXISTS okta_accounts (
+  id INTEGER PRIMARY KEY,
+  employee_id INTEGER UNIQUE NOT NULL REFERENCES employees(id),
+  okta_user_id TEXT,                   -- NULL only while 'staging'
+  status TEXT NOT NULL CHECK (status IN ('staging', 'staged', 'active', 'deactivated')),
+  okta_status TEXT,                    -- what Okta itself reports, e.g. STAGED, PROVISIONED
+  staged_at TEXT,
+  activated_at TEXT,
+  deactivated_at TEXT,
+  deactivated_by TEXT
+);
+
+-- Database-level guard: no Okta account for a hire whose plan was never approved and sent.
+CREATE TRIGGER IF NOT EXISTS okta_needs_approved_plan
+BEFORE INSERT ON okta_accounts
+WHEN NOT EXISTS (SELECT 1 FROM approvals WHERE employee_id = NEW.employee_id AND status = 'sent')
+BEGIN
+  SELECT RAISE(ABORT, 'no Okta account without an approved and sent plan');
+END;

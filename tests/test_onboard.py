@@ -198,4 +198,4 @@ def test_every_event_writes_one_log_row(conn):
     for path in sorted(SAMPLES.glob("*.json")):
         process_event(conn, path)
     statuses = [r["status"] for r in conn.execute("SELECT status FROM runs_log ORDER BY id")]
-    assert statuses == ["ok", "ok", "ok", "ok", "failed"]
+    assert statuses == ["ok", "ok", "ok", "ok", "failed", "ok"]

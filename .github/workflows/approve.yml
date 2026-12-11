@@ -38,11 +38,14 @@ jobs:
 
       # Inputs go in through environment variables, never pasted into the command text,
       # so a crafted name can't run commands.
-      - name: Approve and send
+      - name: Approve, send, and stage the Okta account
         env:
           APPROVAL_ID: ${{ inputs.approval_id }}
           APPROVER: ${{ inputs.approver }}
           ONBOARDING_SLACK_WEBHOOK: ${{ secrets.ONBOARDING_SLACK_WEBHOOK }}
+          # Approving also stages the hire's Okta account (no email, can't sign in yet).
+          OKTA_ORG_URL: ${{ secrets.OKTA_ORG_URL }}
+          OKTA_API_TOKEN: ${{ secrets.OKTA_API_TOKEN }}
         run: |
           if ! [[ "$APPROVAL_ID" =~ ^[0-9]+$ ]]; then echo "approval id must be a number"; exit 1; fi
           python -m onboarding_agent approve "$APPROVAL_ID" --by "$APPROVER" --send --db "$DB"

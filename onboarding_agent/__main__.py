@@ -5,7 +5,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import dashboard, metrics, overdue, schedule, slack
+from . import dashboard, metrics, okta, overdue, schedule, slack
 from .approvals import (
     ApprovalError,
     approve,
@@ -89,6 +89,10 @@ def run_approval_command(args: argparse.Namespace) -> int:
             if args.send:  # still goes through send_approved, which re-checks the status
                 send_approved(conn, args.id, slack.slack_sender)
                 print(f"approval {args.id} sent")
+                # Joiner step: stage the hire's Okta account now. A failure is logged and alerted
+                # and retried by the daily sync; it never undoes the approval.
+                for line in okta.sync(conn):
+                    print(f"okta: {line}")
         elif args.command == "reject":
             reject(conn, args.id, args.by, args.reason)
             print(f"approval {args.id} rejected by {args.by}")
@@ -153,6 +157,23 @@ def run_dashboard_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_okta_command(args: argparse.Namespace) -> int:
+    conn = connect(args.db)
+    init_db(conn)
+    if args.command == "okta-sync":
+        for line in okta.sync(conn, args.today):
+            print(f"okta: {line}")
+        if not okta.is_configured():
+            print("okta: not configured, nothing changed")
+        return 0
+    try:  # offboard
+        print(okta.offboard(conn, args.candidate_id, args.by))
+    except okta.OktaError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="onboarding_agent")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -185,7 +206,13 @@ def main(argv: list[str] | None = None) -> int:
     page = commands.add_parser("dashboard", help="write the static dashboard page from the database")
     page.add_argument("--out", default="docs/index.html", help="where to write it (default: docs/index.html)")
     page.add_argument("--today", help="pretend today is this YYYY-MM-DD")
-    for cmd in (load, draft, approve_cmd, reject_cmd, send, repost, run, report, complete, metrics_cmd, page):
+    okta_sync = commands.add_parser("okta-sync", help="stage Okta accounts for approved hires; activate on the start date")
+    okta_sync.add_argument("--today", help="pretend today is this YYYY-MM-DD")
+    offboard_cmd = commands.add_parser("offboard", help="deactivate a leaver's Okta account (only ones this agent created)")
+    offboard_cmd.add_argument("candidate_id")
+    offboard_cmd.add_argument("--by", required=True, help="who is offboarding them (logged)")
+    for cmd in (load, draft, approve_cmd, reject_cmd, send, repost, run, report, complete, metrics_cmd, page,
+                okta_sync, offboard_cmd):
         cmd.add_argument("--db", default="onboarding.db", help="SQLite file (default: onboarding.db)")
     args = parser.parse_args(argv)
 
@@ -198,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_metrics_command(args)
     if args.command == "dashboard":
         return run_dashboard_command(args)
+    if args.command in ("okta-sync", "offboard"):
+        return run_okta_command(args)
     if args.command not in ("load", "run"):
         return run_approval_command(args)
     if not args.folder.is_dir():
