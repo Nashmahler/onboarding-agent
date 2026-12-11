@@ -15,6 +15,7 @@ def never_call_slack(monkeypatch):
     monkeypatch.delenv(plan.KEY_VAR, raising=False)
     monkeypatch.delenv(okta.ORG_VAR, raising=False)
     monkeypatch.delenv(okta.TOKEN_VAR, raising=False)
+    monkeypatch.delenv(okta.DEMO_MAILBOX_VAR, raising=False)
 
     def boom(*args, **kwargs):
         raise AssertionError("a test tried to make a real HTTP request (Slack must never be called)")

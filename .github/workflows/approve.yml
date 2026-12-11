@@ -46,6 +46,7 @@ jobs:
           # Approving also stages the hire's Okta account (no email, can't sign in yet).
           OKTA_ORG_URL: ${{ secrets.OKTA_ORG_URL }}
           OKTA_API_TOKEN: ${{ secrets.OKTA_API_TOKEN }}
+          OKTA_DEMO_MAILBOX: ${{ secrets.OKTA_DEMO_MAILBOX }}
         run: |
           if ! [[ "$APPROVAL_ID" =~ ^[0-9]+$ ]]; then echo "approval id must be a number"; exit 1; fi
           python -m onboarding_agent approve "$APPROVAL_ID" --by "$APPROVER" --send --db "$DB"

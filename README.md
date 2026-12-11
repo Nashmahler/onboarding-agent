@@ -74,6 +74,8 @@ The agent manages each hire's Okta account through three states:
 
 Safety: before creating a user, the agent looks them up in Okta by email, so running twice never makes a duplicate. It only activates or deactivates users it created (the ones in `okta_accounts`), never anyone else in the org. If Okta fails, the approval still stands: the failure is logged, alerted once in Slack, and retried by the next sync. Without `OKTA_ORG_URL` and `OKTA_API_TOKEN`, every Okta step is skipped and logged. The token is never logged; tests use a fake Okta.
 
+**Free-plan demo setting:** Okta's free Integrator plan only accepts users on the org creator's email domain. Set the `OKTA_DEMO_MAILBOX` secret (your own email) and each fictional hire's Okta login becomes a plus address on it, e.g. `you+maya.chen@yourdomain.com`. Leave it unset at a real company and the hire's work email is used.
+
 `okta_accounts` is the audit trail: the Okta user id, its state, and when (and by whom) each change happened.
 
 ## Slack

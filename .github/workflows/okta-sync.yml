@@ -38,6 +38,7 @@ jobs:
           ONBOARDING_SLACK_WEBHOOK: ${{ secrets.ONBOARDING_SLACK_WEBHOOK }}
           OKTA_ORG_URL: ${{ secrets.OKTA_ORG_URL }}
           OKTA_API_TOKEN: ${{ secrets.OKTA_API_TOKEN }}
+          OKTA_DEMO_MAILBOX: ${{ secrets.OKTA_DEMO_MAILBOX }}
         run: python -m onboarding_agent okta-sync --db "$DB"
 
       # Rebuild the dashboard page from the database. Read-only: no API key is passed here.

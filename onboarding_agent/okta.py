@@ -23,6 +23,10 @@ from .onboard import log_run
 
 ORG_VAR = "OKTA_ORG_URL"
 TOKEN_VAR = "OKTA_API_TOKEN"
+# Demo only: Okta's free plan only accepts emails on the org creator's domain. When this is set
+# (e.g. you@yourdomain.com), each hire's Okta login becomes you+first.last@yourdomain.com, so the
+# domain matches and any email Okta might send lands in your own inbox. Unset in a real company.
+DEMO_MAILBOX_VAR = "OKTA_DEMO_MAILBOX"
 TIMEOUT = 15  # seconds
 
 
@@ -61,6 +65,17 @@ def _call(method: str, path: str, body: dict | None = None, *, missing_ok: bool 
     return resp.json() if resp.content else {}
 
 
+def okta_login(email: str) -> str:
+    """The Okta login for a hire: their email, or a plus address on the demo mailbox."""
+    mailbox = os.environ.get(DEMO_MAILBOX_VAR, "").strip()
+    if not mailbox:
+        return email
+    user, _, domain = mailbox.partition("@")
+    if not user or not domain:
+        raise OktaError(f"{DEMO_MAILBOX_VAR} must look like you@yourdomain.com")
+    return f"{user}+{email.split('@')[0]}@{domain}"
+
+
 def _split_name(name: str) -> tuple[str, str]:
     parts = name.strip().split()
     return parts[0], (" ".join(parts[1:]) or parts[0])
@@ -83,12 +98,13 @@ def stage(conn: sqlite3.Connection, employee_id: int) -> str:
         log_run(conn, step, "failed", str(exc))
         raise OktaError(str(exc)) from exc
     try:
-        user = _call("GET", f"/api/v1/users/{quote(emp['email'], safe='')}", missing_ok=True)
+        login = okta_login(emp["email"])
+        user = _call("GET", f"/api/v1/users/{quote(login, safe='')}", missing_ok=True)
         found = user is not None
         if not found:
             first, last = _split_name(emp["name"])
             user = _call("POST", "/api/v1/users?activate=false", {"profile": {
-                "firstName": first, "lastName": last, "email": emp["email"], "login": emp["email"],
+                "firstName": first, "lastName": last, "email": login, "login": login,
                 "title": emp["title"], "department": emp["department"],
             }})
     except OktaError as exc:

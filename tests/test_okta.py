@@ -39,7 +39,7 @@ class FakeOkta:
             self.fail_next = False
             return FakeResponse(500, {"errorSummary": "Okta is down"})
         if method == "GET":
-            key = path.rsplit("/", 1)[1].replace("%40", "@")
+            key = path.rsplit("/", 1)[1].replace("%40", "@").replace("%2B", "+")
             for user in self.users.values():
                 if key in (user["id"], user["profile"]["login"]):
                     return FakeResponse(200, user)
@@ -219,3 +219,25 @@ def test_cli_approve_send_stages_okta(tmp_path, fake):
 
 def test_cli_offboard_unknown_exits_1(tmp_path, fake):
     assert main(["offboard", "cand_9999", "--by", "X", "--db", str(tmp_path / "t.db")]) == 1
+
+
+def test_demo_mailbox_gives_each_hire_a_plus_address(conn, fake, monkeypatch):
+    monkeypatch.setenv(okta.DEMO_MAILBOX_VAR, "owner@demo-domain.com")
+    approve_and_send(conn)
+    okta.sync(conn, "2000-01-01")
+    email = conn.execute("SELECT email FROM employees").fetchone()["email"]
+    user = next(iter(fake.users.values()))
+    expected = f"owner+{email.split('@')[0]}@demo-domain.com"
+    assert user["profile"]["login"] == expected and user["profile"]["email"] == expected
+    okta.sync(conn, "2000-01-01")  # rerun finds the plus-address user: still one
+    assert len(fake.users) == 1
+
+
+def test_without_demo_mailbox_the_real_email_is_used():
+    assert okta.okta_login("a.b@company.com") == "a.b@company.com"
+
+
+def test_bad_demo_mailbox_is_refused(monkeypatch):
+    monkeypatch.setenv(okta.DEMO_MAILBOX_VAR, "not-an-email")
+    with pytest.raises(okta.OktaError, match="must look like"):
+        okta.okta_login("a.b@company.com")
